@@ -1,0 +1,27 @@
+{
+  "id": "player-module",
+  "name": "Ymovies",
+  "contentType": "video",
+  "contractVersion": 4,
+  "moduleVersion": "1.0.0",
+  "moduleFamilyId": "player-module",
+  "moduleIdentity": "SP-VID-928-PLAYER-MODULE",
+  "moduleIdentityNumber": 928,
+  "releaseTrack": "beta",
+  "config": {
+    "baseUrl": "https://ymovies.mom",
+    "runtime": {
+      "mode": "local",
+      "entry": "index.js"
+    },
+    "caps": {
+      "homeMaxResults": 24,
+      "maxResponseBytes": 524288,
+      "timeoutMs": 8000,
+      "maxConcurrentRequests": 2
+    },
+    "capabilities": {
+      "discovery_v1": true
+    }
+  }
+}
