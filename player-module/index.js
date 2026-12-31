@@ -1,6 +1,7 @@
 const BASE = 'https://ymovies.mom';
 const IMG = 'https://image.tmdb.org/t/p/';
 const PLAYER = 'https://embed.vidrift.net';
+const VIX = 'https://vixsrc.to';
 
 async function tmdb(path, params) {
   let url = BASE + '/api/tmdb.php?path=' + encodeURIComponent(path) + '&language=en-US';
@@ -21,7 +22,7 @@ async function tmdb(path, params) {
 }
 
 async function playerPage(path) {
-  const r = await fetchv2(PLAYER + path, { Accept: 'text/html' }, 'GET', null, { followRedirects: true, maxBytesHint: 262144 });
+  const r = await fetchv2(PLAYER + path, { Accept: 'text/html', 'Accept-Language': 'en-US,en;q=0.9', 'Sec-Fetch-Dest': 'document', 'Sec-Fetch-Mode': 'navigate', 'Sec-Fetch-Site': 'none' }, 'GET', null, { followRedirects: true, maxBytesHint: 262144 });
   if (r.status === 0) throw Error('Network unavailable');
   if (r.status === 429) throw Error('Rate limited; retry later');
   if (r.status === 404) throw Error('This title is not available to play');
@@ -171,15 +172,67 @@ globalThis.extractEpisodes = async function (id) {
   return parts;
 };
 
+async function vixPlaylist(p) {
+  const apiPath = p.type === 'movie'
+    ? '/api/movie/' + p.id + '?lang=en'
+    : '/api/tv/' + p.id + '/' + p.season + '/' + p.episode + '?lang=en';
+  const ar = await fetchv2(VIX + apiPath, { Accept: 'application/json' }, 'GET', null, { followRedirects: true, maxBytesHint: 131072 });
+  if (!ar.ok || ar.bodyDropped) return '';
+  let aj;
+  try { aj = await ar.json(); } catch (e) { return ''; }
+  const raw = aj && typeof aj.src === 'string' ? aj.src.replace(/\\\//g, '/') : '';
+  if (!raw) return '';
+  const im = /\/embed\/(\d+)/.exec(raw);
+  if (!im) return '';
+  let token = '';
+  let expires = '';
+  const qm = /\?(.+)$/.exec(raw);
+  if (qm) {
+    for (const pair of qm[1].split('&')) {
+      const eq = pair.indexOf('=');
+      if (eq < 0) continue;
+      const k = pair.slice(0, eq);
+      const v = pair.slice(eq + 1);
+      if (k === 'token') token = decodeURIComponent(v);
+      else if (k === 'expires') expires = decodeURIComponent(v);
+    }
+  }
+  let embedUrl = raw;
+  if (embedUrl.indexOf('http') !== 0) embedUrl = VIX + (embedUrl.charAt(0) === '/' ? '' : '/') + embedUrl;
+  try {
+    const er = await fetchv2(embedUrl, { Accept: 'text/html', Referer: VIX + '/' }, 'GET', null, { followRedirects: true, maxBytesHint: 131072 });
+    if (er.ok && !er.bodyDropped) {
+      const html = await er.text();
+      const tm = /'token'\s*:\s*'([^']+)'/.exec(html);
+      const em = /'expires'\s*:\s*'([^']+)'/.exec(html);
+      if (tm && em) {
+        token = tm[1];
+        expires = em[1];
+      }
+    }
+  } catch (e) {}
+  if (!token || !expires) return '';
+  return VIX + '/playlist/' + im[1] + '?token=' + encodeURIComponent(token) + '&expires=' + encodeURIComponent(expires) + '&lang=en&cf=1';
+}
+
 globalThis.extractStreamUrl = async function (partId, lang) {
   const p = parsePart(partId);
   const l = String(lang === undefined || lang === null ? '' : lang).trim().toLowerCase();
   if (l && l !== 'sub') throw Error('Edition not available');
+  let url = '';
+  try { url = await vixPlaylist(p); } catch (e) { url = ''; }
+  if (/^https:\/\//i.test(url)) {
+    return {
+      streams: ['Auto', url],
+      headers: {},
+      isLive: false,
+      subtitles: []
+    };
+  }
   const path = p.type === 'movie'
     ? '/embed/movie/' + p.id
     : '/embed/tv/' + p.id + '/' + p.season + '/' + p.episode;
   const html = await playerPage(path);
-  let url = '';
   let headers = {};
   const bm = /"bigbangUrl":"([^"]+)"/.exec(html);
   if (bm) url = bm[1].replace(/\\\//g, '/');

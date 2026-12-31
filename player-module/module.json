@@ -3,7 +3,7 @@
   "name": "Ymovies",
   "contentType": "video",
   "contractVersion": 4,
-  "moduleVersion": "1.0.0",
+  "moduleVersion": "1.0.1",
   "moduleFamilyId": "player-module",
   "moduleIdentity": "SP-VID-928-PLAYER-MODULE",
   "moduleIdentityNumber": 928,
